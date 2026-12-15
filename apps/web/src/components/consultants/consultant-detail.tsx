@@ -19,6 +19,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { missionPartyLabel } from "@/components/prospects/prospect-types";
 import { apiFetch, ApiError } from "@/lib/api";
 import { Breadcrumbs } from "@/components/layout/breadcrumbs";
 import { enqueueOfflineMutation, isQueuedOfflineResult, shouldQueueOffline } from "@/lib/offline/outbox";
@@ -35,7 +36,7 @@ type Consultant = {
   version: number;
   user?: { name: string; email: string; role: string; status: string };
   clients: { client: { id: string; companyName: string; status: string } }[];
-  missions: { mission: { id: string; title: string; startDateTime: string; endDateTime: string; status: string; client: { companyName: string } } }[];
+  missions: { mission: { id: string; title: string; startDateTime: string; endDateTime: string; status: string; client: { companyName: string } | null; prospect: { companyName: string | null } | null } }[];
 };
 type ConsultantResponse = { data: Consultant };
 
@@ -124,7 +125,7 @@ export function ConsultantDetail({ id }: Readonly<{ id: string }>) {
                   {upcoming.map(({ mission }) => (
                     <li className="py-3" key={mission.id}>
                       <Link className="text-sm font-semibold text-brand-700 hover:underline" href={`/missions/${mission.id}`}>{mission.title}</Link>
-                      <p className="mt-1 text-xs text-muted-foreground">{mission.client.companyName} - {dateTime.format(new Date(mission.startDateTime))}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">{missionPartyLabel(mission)} - {dateTime.format(new Date(mission.startDateTime))}</p>
                     </li>
                   ))}
                 </ul>

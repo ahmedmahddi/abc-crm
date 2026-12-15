@@ -41,6 +41,7 @@ export class MissionsService {
               { title: { contains: q, mode: "insensitive" } },
               { description: { contains: q, mode: "insensitive" } },
               { client: { companyName: { contains: q, mode: "insensitive" } } },
+              { prospect: { companyName: { contains: q, mode: "insensitive" } } },
             ],
           }
         : {}),
@@ -92,7 +93,7 @@ export class MissionsService {
     const input = parseInput(missionCreateSchema, body);
     try {
       const mission = await this.prisma.$transaction(async (transaction) => {
-        await assertClientExists(transaction, input.clientId);
+        await assertPartyExists(transaction, input);
         const consultantAssignments = getConsultantAssignments(input);
         if (!consultantAssignments) throw new BadRequestException("Selectionnez au moins un consultant");
         await assertConsultantsExist(transaction, consultantAssignments.map(({ consultantId }) => consultantId));
@@ -114,7 +115,7 @@ export class MissionsService {
 
         return created;
       });
-      await this.notifyMissionUsers(mission, "Nouvelle mission", `${mission.client.companyName} - ${mission.title}`);
+      await this.notifyMissionUsers(mission, "Nouvelle mission", `${getPartyName(mission)} - ${mission.title}`);
       return { data: toMissionDetail(mission) };
     } catch (error) {
       handleKnownDatabaseError(error);
@@ -130,7 +131,7 @@ export class MissionsService {
         if (current.version !== input.version) {
           throw new ConflictException("La mission a ete modifiee depuis votre derniere consultation");
         }
-        if (input.clientId) await assertClientExists(transaction, input.clientId);
+        await assertPartyExists(transaction, input);
         const consultantAssignments = getConsultantAssignments(input);
         if (consultantAssignments) {
           await assertConsultantsExist(transaction, consultantAssignments.map(({ consultantId }) => consultantId));
@@ -162,7 +163,7 @@ export class MissionsService {
         });
         return updated;
       });
-      await this.notifyMissionUsers(mission, "Mission modifiee", `${mission.client.companyName} - ${mission.title}`);
+      await this.notifyMissionUsers(mission, "Mission modifiee", `${getPartyName(mission)} - ${mission.title}`);
       return { data: toMissionDetail(mission) };
     } catch (error) {
       handleKnownDatabaseError(error);
@@ -197,7 +198,7 @@ export class MissionsService {
     await this.notifyMissionUsers(
       mission,
       input.cancellationType === "CLIENT" ? "Mission annulee cote client" : "Mission annulee en interne",
-      `${mission.client.companyName} - ${mission.title}`,
+      `${getPartyName(mission)} - ${mission.title}`,
     );
     return { data: toMissionDetail(mission) };
   }
@@ -245,6 +246,7 @@ export class MissionsService {
 
 const missionInclude = {
   client: { select: { id: true, companyName: true, color: true, status: true } },
+  prospect: { select: { id: true, companyName: true, color: true, status: true } },
   consultants: {
     include: { consultant: { select: { id: true, fullName: true, email: true, color: true, status: true, userId: true } } },
   },
@@ -269,7 +271,7 @@ function toMissionCreateData(
     location: input.location || null,
     description: input.description || null,
     status: input.status,
-    client: { connect: { id: input.clientId } },
+    ...toPartyConnect(input),
     createdBy: { connect: { id: userId } },
     consultants: {
       create: consultantAssignments,
@@ -303,7 +305,9 @@ function dedupeAssignments(assignments: MissionConsultantAssignment[]) {
 
 function toMissionUpdateData(fields: MissionUpdateFields): Prisma.MissionUpdateInput {
   return {
-    ...(fields.clientId !== undefined ? { client: { connect: { id: fields.clientId } } } : {}),
+    // Switching party must clear the other side to keep the client-or-prospect CHECK constraint.
+    ...(fields.clientId ? { client: { connect: { id: fields.clientId } }, prospect: { disconnect: true } } : {}),
+    ...(fields.prospectId ? { prospect: { connect: { id: fields.prospectId } }, client: { disconnect: true } } : {}),
     ...(fields.title !== undefined ? { title: fields.title } : {}),
     ...(fields.missionType !== undefined ? { missionType: fields.missionType } : {}),
     ...(fields.missionType !== undefined
@@ -347,12 +351,28 @@ function toMissionDetail(mission: MissionWithRelations) {
   return toMissionSummary(mission);
 }
 
-async function assertClientExists(transaction: Prisma.TransactionClient, clientId: string) {
-  const client = await transaction.client.findUnique({
-    where: { id: clientId },
-    select: { id: true, status: true },
-  });
-  if (!client || client.status === "ARCHIVED") throw new BadRequestException("Client introuvable ou archive");
+function toPartyConnect(input: MissionCreateInput) {
+  if (input.clientId) return { client: { connect: { id: input.clientId } } };
+  if (input.prospectId) return { prospect: { connect: { id: input.prospectId } } };
+  throw new BadRequestException("Selectionnez un client ou un prospect");
+}
+
+function getPartyName(mission: MissionWithRelations) {
+  return mission.client?.companyName ?? mission.prospect?.companyName ?? "Prospect sans nom";
+}
+
+async function assertPartyExists(
+  transaction: Prisma.TransactionClient,
+  input: { clientId?: string | undefined; prospectId?: string | undefined },
+) {
+  if (input.clientId) {
+    const client = await transaction.client.findUnique({ where: { id: input.clientId }, select: { status: true } });
+    if (!client || client.status === "ARCHIVED") throw new BadRequestException("Client introuvable ou archive");
+  }
+  if (input.prospectId) {
+    const prospect = await transaction.prospect.findUnique({ where: { id: input.prospectId }, select: { status: true } });
+    if (!prospect || prospect.status !== "ACTIVE") throw new BadRequestException("Prospect introuvable, archive ou deja converti");
+  }
 }
 
 async function assertConsultantsExist(transaction: Prisma.TransactionClient, consultantIds: string[]) {

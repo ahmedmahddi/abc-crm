@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { ScheduleModule } from "@nestjs/schedule";
 import { AuditExterneModule } from "./audit-externe/audit-externe.module";
+import { ProspectsModule } from "./prospects/prospects.module";
 import { AuthModule } from "./auth/auth.module";
 import { ClientsModule } from "./clients/clients.module";
 import { ConsultantsModule } from "./consultants/consultants.module";
@@ -21,6 +22,7 @@ import { UsersModule } from "./users/users.module";
     HealthModule,
     AuthModule,
     AuditExterneModule,
+    ProspectsModule,
     ClientsModule,
     ConsultantsModule,
     FilesModule,

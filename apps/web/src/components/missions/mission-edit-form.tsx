@@ -20,17 +20,18 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { MissionPartySelect } from "@/components/missions/mission-party-select";
 import { apiFetch, ApiError } from "@/lib/api";
 import { enqueueOfflineMutation, isQueuedOfflineResult, shouldQueueOffline } from "@/lib/offline/outbox";
 import type { QueuedOfflineResult } from "@/lib/offline/outbox";
 
-type Client = { id: string; companyName: string };
 type Consultant = { id: string; fullName: string; email: string };
 type ListResponse<T> = { data: T[] };
 type MissionResponse = {
   data: {
     id: string;
-    client: { id: string };
+    client: { id: string } | null;
+    prospect: { id: string } | null;
     consultants: Array<{ id: string; role: "RESPONSABLE" | "PARTICIPANT" }>;
     title: string;
     missionType: MissionType;
@@ -66,17 +67,14 @@ export function MissionEditForm({ missionId }: Readonly<{ missionId: string }>) 
 function LoadedMissionEditForm({ mission }: Readonly<{ mission: MissionResponse["data"] }>) {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const clients = useQuery({
-    queryKey: ["clients", "active-options"],
-    queryFn: () => apiFetch<ListResponse<Client>>("/clients?status=ACTIVE&page=1&perPage=100"),
-  });
   const consultants = useQuery({
     queryKey: ["consultants", "active-options"],
     queryFn: () => apiFetch<ListResponse<Consultant>>("/consultants?status=ACTIVE&page=1&perPage=100"),
   });
   const form = useForm<z.input<typeof missionUpdateSchema>, unknown, MissionUpdateInput>({
     defaultValues: {
-      clientId: mission.client.id,
+      clientId: mission.client?.id ?? "",
+      prospectId: mission.prospect?.id ?? "",
       consultantAssignments: mission.consultants.map(({ id, role }) => ({ consultantId: id, role })),
       description: mission.description ?? "",
       endDateTime: toDateTimeLocalValue(mission.endDateTime),
@@ -115,7 +113,14 @@ function LoadedMissionEditForm({ mission }: Readonly<{ mission: MissionResponse[
       router.push(isQueuedOfflineResult(result) ? "/sync?queued=mission" : `/missions/${mission.id}`);
     },
   });
-  const submit = form.handleSubmit((values) => mutation.mutate(values));
+  const submit = form.handleSubmit((values) => {
+    // The update schema allows omitting the party; in this form an empty choice is an error.
+    if (!values.clientId && !values.prospectId) {
+      form.setError("clientId", { message: "Selectionnez un client ou un prospect" });
+      return;
+    }
+    mutation.mutate(values);
+  });
 
   return (
     <form className="flex flex-col gap-5" onSubmit={(event) => void submit(event)}>
@@ -131,28 +136,22 @@ function LoadedMissionEditForm({ mission }: Readonly<{ mission: MissionResponse[
               <Input id="title" aria-invalid={Boolean(form.formState.errors.title)} {...form.register("title")} />
               {form.formState.errors.title ? <FieldError>Indiquez un objet precis.</FieldError> : null}
             </Field>
-            <Field data-invalid={Boolean(form.formState.errors.clientId)}>
-              <FieldLabel htmlFor="clientId">Client</FieldLabel>
-              <select
-                className="h-11 rounded-md border bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                id="clientId"
-                aria-invalid={Boolean(form.formState.errors.clientId)}
-                {...form.register("clientId")}
-              >
-                <option value="">Selectionner un client</option>
-                {clients.data?.data.map((client) => (
-                  <option key={client.id} value={client.id}>
-                    {client.companyName}
-                  </option>
-                ))}
-              </select>
-              {form.formState.errors.clientId ? <FieldError>Selectionnez un client actif.</FieldError> : null}
-            </Field>
+            <MissionPartySelect
+              clientId={form.watch("clientId")}
+              error={form.formState.errors.clientId?.message}
+              onChange={({ clientId, prospectId }) => {
+                form.setValue("clientId", clientId, { shouldDirty: true, shouldValidate: form.formState.isSubmitted });
+                form.setValue("prospectId", prospectId, { shouldDirty: true, shouldValidate: form.formState.isSubmitted });
+                // Audit externe needs a client record, so it is not offered for prospects.
+                if (prospectId && form.getValues("missionType") === "AUDIT_EXTERNE") form.setValue("missionType", "AUDIT_INTERNE");
+              }}
+              prospectId={form.watch("prospectId")}
+            />
             <div className="grid gap-4 sm:grid-cols-3">
               <Field>
                 <FieldLabel htmlFor="missionType">Type</FieldLabel>
                 <select className="h-11 rounded-md border bg-white px-3 text-sm" id="missionType" {...form.register("missionType")}>
-                  {MISSION_TYPE_OPTIONS.map((type) => (
+                  {MISSION_TYPE_OPTIONS.filter((type) => type !== "AUDIT_EXTERNE" || !form.watch("prospectId")).map((type) => (
                     <option key={type} value={type}>
                       {MISSION_TYPE_LABELS[type]}
                     </option>
@@ -250,7 +249,7 @@ function LoadedMissionEditForm({ mission }: Readonly<{ mission: MissionResponse[
         </CardContent>
       </Card>
 
-      {clients.isError || consultants.isError ? (
+      {consultants.isError ? (
         <p className="border-l-2 border-danger pl-3 text-sm text-danger" role="alert">
           Impossible de charger les options de planification.
         </p>
@@ -264,7 +263,7 @@ function LoadedMissionEditForm({ mission }: Readonly<{ mission: MissionResponse[
         <Button asChild variant="outline">
           <Link href={`/missions/${mission.id}`}>Annuler</Link>
         </Button>
-        <Button disabled={mutation.isPending || clients.isError || consultants.isError} type="submit">
+        <Button disabled={mutation.isPending || consultants.isError} type="submit">
           {mutation.isPending ? "Enregistrement..." : "Enregistrer"}
         </Button>
       </div>

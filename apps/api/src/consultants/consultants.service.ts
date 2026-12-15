@@ -33,7 +33,7 @@ export class ConsultantsService {
       include: {
         user: { select: { id: true, name: true, email: true, role: true, status: true } },
         clients: { include: { client: { select: { id: true, companyName: true, status: true } } } },
-        missions: { include: { mission: { select: { id: true, title: true, startDateTime: true, endDateTime: true, status: true, client: { select: { companyName: true } } } } } },
+        missions: { include: { mission: { select: { id: true, title: true, startDateTime: true, endDateTime: true, status: true, client: { select: { companyName: true } }, prospect: { select: { companyName: true } } } } } },
       },
     });
     if (!consultant) throw new NotFoundException("Consultant introuvable");

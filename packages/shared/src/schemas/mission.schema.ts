@@ -9,8 +9,12 @@ export const missionConsultantAssignmentSchema = z.object({
   role: z.enum(["RESPONSABLE", "PARTICIPANT"]),
 });
 
+// A mission targets exactly one client or one prospect; "" means "not this one" (checked by truthiness).
+const optionalUuid = z.string().uuid().optional().or(z.literal(""));
+
 const missionBaseObjectSchema = z.object({
-  clientId: z.string().uuid(),
+  clientId: optionalUuid,
+  prospectId: optionalUuid,
   consultantIds: z.array(z.string().uuid()).optional(),
   consultantAssignments: z.array(missionConsultantAssignmentSchema).optional(),
   title: z.string().min(2),
@@ -26,6 +30,7 @@ const missionBaseObjectSchema = z.object({
 
 export const missionCreateSchema = missionBaseObjectSchema
   .superRefine(validateOtherMissionType)
+  .superRefine((value, context) => validateMissionParty(value, context, true))
   .superRefine(validateMissionAssignments)
   .refine(missionChronologyRule, {
     message: "La date de fin doit etre posterieure a la date de debut",
@@ -39,6 +44,7 @@ export const missionUpdateSchema = missionBaseObjectSchema
   })
   .superRefine((value, context) => {
     validateOtherMissionType(value, context);
+    validateMissionParty(value, context, false);
     if (value.consultantAssignments !== undefined || value.consultantIds !== undefined) {
       validateMissionAssignments(value, context);
     }
@@ -121,4 +127,17 @@ function normalizeConsultantAssignments(value: {
     consultantId,
     role: index === 0 ? ("RESPONSABLE" as const) : ("PARTICIPANT" as const),
   }));
+}
+
+function validateMissionParty(
+  value: { clientId?: string | undefined; prospectId?: string | undefined },
+  context: z.RefinementCtx,
+  required: boolean,
+) {
+  if (value.clientId && value.prospectId) {
+    context.addIssue({ code: "custom", message: "Choisissez un client ou un prospect, pas les deux", path: ["clientId"] });
+  }
+  if (required && !value.clientId && !value.prospectId) {
+    context.addIssue({ code: "custom", message: "Selectionnez un client ou un prospect", path: ["clientId"] });
+  }
 }

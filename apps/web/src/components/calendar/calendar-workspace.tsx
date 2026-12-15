@@ -67,6 +67,8 @@ type Mission = {
   consultants: { id: string; fullName: string; color?: string | null; role: "RESPONSABLE" | "PARTICIPANT" }[];
 };
 type ListResponse<T> = { data: T[] };
+type CalendarParty = { id: string; companyName: string | null; color: string | null };
+type ApiMission = Omit<Mission, "client"> & { client: CalendarParty | null; prospect: CalendarParty | null };
 type FilterState = { clientId: string; consultantId: string; mode: string };
 type CalendarRange = { from: Date; to: Date };
 type MobileCalendarView = "day" | "month";
@@ -154,10 +156,12 @@ export function CalendarWorkspace() {
       calendarRange.from.toISOString(),
       calendarRange.to.toISOString(),
     ],
-    queryFn: () =>
-      apiFetch<ListResponse<Mission>>(
+    queryFn: async () => {
+      const response = await apiFetch<ListResponse<ApiMission>>(
         `/missions/calendar?${new URLSearchParams({ from: calendarRange.from.toISOString(), to: calendarRange.to.toISOString() })}`,
-      ),
+      );
+      return { data: response.data.map(toCalendarMission) };
+    },
     placeholderData: (previousData) => previousData,
   });
   const visibleMissions = useMemo(
@@ -839,4 +843,17 @@ function buildBusinessDays(from: Date, to: Date) {
     if (date.getDay() !== 0) days.push(date);
   }
   return days;
+}
+
+/** Prospect missions are shown through the same `client` slot, labelled so planners can tell them apart. */
+function toCalendarMission({ prospect, client, ...mission }: ApiMission): Mission {
+  if (client) return { ...mission, client: { ...client, companyName: client.companyName ?? "" } };
+  return {
+    ...mission,
+    client: {
+      id: prospect?.id ?? "",
+      companyName: `${prospect?.companyName?.trim() || "Prospect sans nom"} (prospect)`,
+      color: prospect?.color ?? null,
+    },
+  };
 }
