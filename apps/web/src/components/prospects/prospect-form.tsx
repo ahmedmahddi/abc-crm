@@ -81,6 +81,42 @@ function ProspectForm({ prospect }: Readonly<{ prospect?: ProspectDetail }>) {
     <form className="flex flex-col gap-5" onSubmit={(event) => void submit(event)}>
       <Card>
         <CardHeader>
+          <CardTitle>Interlocuteur</CardTitle>
+          <CardDescription>Il deviendra le premier contact cadre du client apres conversion.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <FieldGroup>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field>
+                <FieldLabel htmlFor="contactName">Nom complet</FieldLabel>
+                <Input id="contactName" {...form.register("contactName")} />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="contactPosition">Fonction</FieldLabel>
+                <Input id="contactPosition" {...form.register("contactPosition")} />
+              </Field>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field>
+                <FieldLabel htmlFor="contactPhone">Telephone</FieldLabel>
+                <Input id="contactPhone" type="tel" {...form.register("contactPhone")} />
+              </Field>
+              <Field data-invalid={Boolean(errors.contactEmail)}>
+                <FieldLabel htmlFor="contactEmail">Email</FieldLabel>
+                <Input id="contactEmail" type="email" aria-invalid={Boolean(errors.contactEmail)} {...form.register("contactEmail")} />
+                {errors.contactEmail ? <FieldError>Indiquez un email valide ou laissez le champ vide.</FieldError> : null}
+              </Field>
+            </div>
+            <Field>
+              <FieldLabel htmlFor="notes">Notes</FieldLabel>
+              <Textarea id="notes" placeholder="Besoin exprime, prochaine relance..." {...form.register("notes")} />
+            </Field>
+          </FieldGroup>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
           <CardTitle>Entreprise</CardTitle>
           <CardDescription>Tous les champs sont facultatifs. Completez-les au fil des echanges.</CardDescription>
         </CardHeader>
@@ -119,42 +155,6 @@ function ProspectForm({ prospect }: Readonly<{ prospect?: ProspectDetail }>) {
               <FieldLabel htmlFor="color">Couleur dans le calendrier</FieldLabel>
               <Input className="h-11 w-full max-w-32 p-1" id="color" type="color" {...form.register("color")} />
               {errors.color ? <FieldError>Choisissez une couleur valide.</FieldError> : null}
-            </Field>
-          </FieldGroup>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Interlocuteur</CardTitle>
-          <CardDescription>Il deviendra le premier contact cadre du client apres conversion.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <FieldGroup>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field>
-                <FieldLabel htmlFor="contactName">Nom complet</FieldLabel>
-                <Input id="contactName" {...form.register("contactName")} />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="contactPosition">Fonction</FieldLabel>
-                <Input id="contactPosition" {...form.register("contactPosition")} />
-              </Field>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field>
-                <FieldLabel htmlFor="contactPhone">Telephone</FieldLabel>
-                <Input id="contactPhone" type="tel" {...form.register("contactPhone")} />
-              </Field>
-              <Field data-invalid={Boolean(errors.contactEmail)}>
-                <FieldLabel htmlFor="contactEmail">Email</FieldLabel>
-                <Input id="contactEmail" type="email" aria-invalid={Boolean(errors.contactEmail)} {...form.register("contactEmail")} />
-                {errors.contactEmail ? <FieldError>Indiquez un email valide ou laissez le champ vide.</FieldError> : null}
-              </Field>
-            </div>
-            <Field>
-              <FieldLabel htmlFor="notes">Notes</FieldLabel>
-              <Textarea id="notes" placeholder="Besoin exprime, prochaine relance..." {...form.register("notes")} />
             </Field>
           </FieldGroup>
         </CardContent>

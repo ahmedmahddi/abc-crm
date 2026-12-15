@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarDays, CircleEllipsis, House, UsersRound } from "lucide-react";
+import { CalendarDays, CircleEllipsis, House, UserRoundSearch, UsersRound } from "lucide-react";
 import { cn } from "@/lib/cn";
 
 const mobileItems = [
   { href: "/", label: "Accueil", icon: House },
   { href: "/calendar", label: "Calendrier", icon: CalendarDays },
   { href: "/clients", label: "Clients", icon: UsersRound },
+  { href: "/prospects", label: "Prospects", icon: UserRoundSearch },
   { href: "/more", label: "Plus", icon: CircleEllipsis },
 ];
 
@@ -16,7 +17,7 @@ export function MobileNavigation() {
   const pathname = usePathname();
   return (
     <nav aria-label="Navigation mobile" className="fixed inset-x-0 bottom-0 z-40 border-t bg-white/95 shadow-lg backdrop-blur lg:hidden">
-      <div className="grid grid-cols-4">
+      <div className="grid grid-cols-5">
         {mobileItems.map((item) => {
           const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
           return (
