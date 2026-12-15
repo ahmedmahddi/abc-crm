@@ -9,6 +9,7 @@ import { useForm } from "react-hook-form";
 import type { z } from "zod";
 import { MISSION_TYPE_LABELS, MISSION_TYPE_OPTIONS, missionCreateSchema, type MissionCreateInput } from "@abc/shared";
 import { AuditExterneFields, type AuditExterneFieldValues } from "@/components/audit-externe/audit-externe-fields";
+import { MissionPartySelect } from "@/components/missions/mission-party-select";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -18,17 +19,12 @@ import { apiFetch, ApiError } from "@/lib/api";
 import { enqueueOfflineMutation, isQueuedOfflineResult, shouldQueueOffline } from "@/lib/offline/outbox";
 import type { QueuedOfflineResult } from "@/lib/offline/outbox";
 
-type Client = { id: string; companyName: string };
 type Consultant = { id: string; fullName: string; email: string };
 type ListResponse<T> = { data: T[] };
 
-export function MissionCreateForm() {
+export function MissionCreateForm({ initialProspectId }: Readonly<{ initialProspectId?: string | undefined }> = {}) {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const clients = useQuery({
-    queryKey: ["clients", "active-options"],
-    queryFn: () => apiFetch<ListResponse<Client>>("/clients?status=ACTIVE&page=1&perPage=100"),
-  });
   const consultants = useQuery({
     queryKey: ["consultants", "active-options"],
     queryFn: () => apiFetch<ListResponse<Consultant>>("/consultants?status=ACTIVE&page=1&perPage=100"),
@@ -36,6 +32,7 @@ export function MissionCreateForm() {
   const form = useForm<z.input<typeof missionCreateSchema>, unknown, MissionCreateInput>({
     defaultValues: {
       clientId: "",
+      prospectId: initialProspectId ?? "",
       consultantAssignments: [],
       description: "",
       endDateTime: "",
@@ -118,28 +115,22 @@ export function MissionCreateForm() {
               <Input id="title" aria-invalid={Boolean(form.formState.errors.title)} {...form.register("title")} />
               {form.formState.errors.title ? <FieldError>Indiquez un objet precis.</FieldError> : null}
             </Field>
-            <Field data-invalid={Boolean(form.formState.errors.clientId)}>
-              <FieldLabel htmlFor="clientId">Client</FieldLabel>
-              <select
-                className="h-11 rounded-md border bg-white px-3 text-sm"
-                id="clientId"
-                aria-invalid={Boolean(form.formState.errors.clientId)}
-                {...form.register("clientId")}
-              >
-                <option value="">Selectionner un client</option>
-                {clients.data?.data.map((client) => (
-                  <option key={client.id} value={client.id}>
-                    {client.companyName}
-                  </option>
-                ))}
-              </select>
-              {form.formState.errors.clientId ? <FieldError>Selectionnez un client actif.</FieldError> : null}
-            </Field>
+            <MissionPartySelect
+              clientId={form.watch("clientId")}
+              error={form.formState.errors.clientId?.message}
+              onChange={({ clientId, prospectId }) => {
+                form.setValue("clientId", clientId, { shouldDirty: true, shouldValidate: form.formState.isSubmitted });
+                form.setValue("prospectId", prospectId, { shouldDirty: true, shouldValidate: form.formState.isSubmitted });
+                // Audit externe needs a client record, so it is not offered for prospects.
+                if (prospectId && form.getValues("missionType") === "AUDIT_EXTERNE") form.setValue("missionType", "AUDIT_INTERNE");
+              }}
+              prospectId={form.watch("prospectId")}
+            />
             <div className="grid gap-4 sm:grid-cols-2">
               <Field>
                 <FieldLabel htmlFor="missionType">Type</FieldLabel>
                 <select className="h-11 rounded-md border bg-white px-3 text-sm" id="missionType" {...form.register("missionType")}>
-                  {MISSION_TYPE_OPTIONS.map((type) => (
+                  {MISSION_TYPE_OPTIONS.filter((type) => type !== "AUDIT_EXTERNE" || !form.watch("prospectId")).map((type) => (
                     <option key={type} value={type}>
                       {MISSION_TYPE_LABELS[type]}
                     </option>
@@ -252,7 +243,7 @@ export function MissionCreateForm() {
           ) : null}
         </CardContent>
       </Card>
-      {clients.isError || consultants.isError ? (
+      {consultants.isError ? (
         <p className="border-l-2 border-danger pl-3 text-sm text-danger" role="alert">
           Impossible de charger les options de planification.
         </p>
@@ -266,7 +257,7 @@ export function MissionCreateForm() {
         <Button asChild variant="outline">
           <Link href="/calendar">Annuler</Link>
         </Button>
-        <Button disabled={mutation.isPending || clients.isError || consultants.isError} type="submit">
+        <Button disabled={mutation.isPending || consultants.isError} type="submit">
           {mutation.isPending ? "Creation..." : "Creer la mission"}
         </Button>
       </div>

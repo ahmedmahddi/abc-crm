@@ -371,7 +371,7 @@ function normalizeNullableText(value: string | undefined) {
   return trimmed && trimmed.length > 0 ? trimmed : null;
 }
 
-function createTemporaryFiscalNumber() {
+export function createTemporaryFiscalNumber() {
   return `TEMP-${new Date().toISOString().slice(0, 10).replaceAll("-", "")}-${randomUUID().slice(0, 8)}`;
 }
 

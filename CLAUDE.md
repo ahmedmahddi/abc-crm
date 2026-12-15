@@ -25,17 +25,18 @@ pnpm db:migrate       # prisma migrate dev
 pnpm db:deploy        # prisma migrate deploy
 pnpm db:studio        # prisma studio
 pnpm seed:admin       # seed admin user (apps/api)
+pnpm seed:mock        # seed mock/demo data (apps/api)
 ```
 
 Per-package (via `pnpm --filter <name> <script>`, e.g. `pnpm --filter @abc/web lint`):
 - `@abc/web` (apps/web): `dev`, `build`, `lint`, `typecheck` — no test script defined yet.
-- `@abc/api` (apps/api): `dev`, `build`, `lint`, `typecheck`, `seed:admin`, `push:generate-keys` — no test script defined yet.
-- `@abc/db` (packages/db): `prisma:generate`, `prisma:migrate`, `prisma:deploy`, `prisma:studio`.
+- `@abc/api` (apps/api): `dev`, `build`, `lint`, `typecheck`, `seed:admin`, `seed:mock`, `push:generate-keys` (VAPID keys for web push) — no test script defined yet.
+- `@abc/db` (packages/db): `build`, `lint`, `typecheck`, `prisma:generate`, `prisma:migrate`, `prisma:deploy`, `prisma:studio`. All prisma/seed scripts load the root `.env` via `dotenv -e ../../.env`.
 - `@abc/shared` (packages/shared): `build`, `lint`, `typecheck`.
 
 There is no test runner configured in this repo yet — don't assume Jest/Vitest exist; check `AGENTS.md`'s production scope (unit/integration/accessibility/offline/Playwright tests are listed as in-scope but not yet wired up).
 
-`apps/web` build/dev depends on `@abc/shared` being built first (see its `dev`/`build` scripts) — after changing `packages/shared`, rebuild it before expecting web/api to pick up changes.
+`@abc/shared` (and `@abc/db` for the API) are consumed as built output: `apps/web` `build` and `apps/api` `dev` build them first, but `apps/web` `dev` does not — after changing `packages/shared`, run `pnpm --filter @abc/shared build` before expecting web/api to pick up changes.
 
 ## Architecture
 
@@ -53,14 +54,14 @@ Hard boundary (enforced, not just convention): `apps/web` has no business logic 
 ### Stack per layer
 - Web: Next.js App Router, React 19, Tailwind (semantic tokens only, no ad-hoc hex), shadcn/Radix, Lucide icons, TanStack Query for server state, React Hook Form + Zod, FullCalendar for the calendar.
 - Offline: Dexie over IndexedDB (`apps/web/src/lib/offline`) + Serwist PWA caching; queued mutations sync via `/sync/batch`.
-- API: NestJS, one module per domain under `apps/api/src/` (`auth`, `clients`, `consultants`, `missions`, `ordre-mission`, `templates`, `users`, `files`, `notifications`, `sync`, `health`), each with controller/service/module.
+- API: NestJS, one module per domain under `apps/api/src/` (`auth`, `clients`, `consultants`, `missions`, `audit-externe`, `ordre-mission`, `templates`, `users`, `files`, `notifications`, `sync`, `health`), each with controller/service/module. Scheduled jobs use `@nestjs/schedule` `@Cron` (e.g. the daily audit-externe reminder).
 - Auth: Argon2 password hashes, short-lived JWT access cookies (HTTP-only), rotating opaque refresh sessions, CSRF protection.
 - Database: Supabase PostgreSQL via Prisma, accessed only from `apps/api`.
 - Files: private Supabase Storage, accessed only through NestJS (protected routes / server-side signed URLs); validation (type, size) is backend-only, never frontend-only.
 - Exports: Playwright-driven Chromium for PDF, ExcelJS for XLSX, streamed CSV.
 
 ### Core domain model
-Prisma models (see `packages/db/prisma/schema.prisma`): `User`, `Session`, `PasswordResetToken`, `Client`, `ClientPersonnel`, `ClientDocument`, `ClientConsultant`, `Consultant` (optional `userId` — a consultant profile can exist without a login account), `Mission`, `MissionConsultant`, `OrdreMission`, `OrdreMissionConsultant`, `OrdreMissionTemplate`, `OrdreMissionReferenceCounter`, `File`, `ActivityLog`, `SyncMutation`, `SyncConflict`.
+Prisma models (see `packages/db/prisma/schema.prisma`): `User`, `Session`, `PasswordResetToken`, `Client`, `ClientPersonnel`, `ClientDocument`, `ClientConsultant`, `Consultant` (optional `userId` — a consultant profile can exist without a login account), `Mission`, `MissionConsultant`, `OrdreMission`, `OrdreMissionConsultant`, `OrdreMissionTemplate`, `OrdreMissionReferenceCounter`, `File`, `ActivityLog`, `SyncMutation`, `SyncConflict`, `PushSubscription` (web push), `AuditExterne` (1:1 with a `Mission`, with client, responsable and reminder tracking), `AppNotification` (in-app notification bell). `Prospect` (every field optional) — a `Mission` belongs to exactly one client **or** one prospect (`clientId`/`prospectId`, enforced by a DB CHECK constraint); converting a prospect creates a `Client` and moves its missions to it.
 
 Key invariants:
 - Fiscal numbers are globally unique; archived records stay available for history/restore.
@@ -72,6 +73,9 @@ Roles: `ADMIN` (full admin), `RESPONSABLE` (plan missions, assign consultants, v
 
 ### Calendar is the single top-level mission-planning surface
 `/calendar` (web) is the only top-level mission workspace — do not create a competing mission register page, and the bottom mobile nav must not expose a separate "Missions" tab. `/missions` redirects to calendar for compatibility only. Mission detail/create remain at `/missions/:id` and `/missions/nouvelle`. Working days are Monday–Saturday; Sunday is hidden from planning views. Desktop uses FullCalendar with drag-and-drop; mobile uses a compact agenda with full action parity (phone week view intentionally not exposed).
+
+### Audit externe and notifications
+Audit externe (`/audit-externe` web, `audit-externe` API module) is a recent addition attached 1:1 to a mission; it is not yet described in `AGENTS.md`/`blueprint.md`, so read the code rather than the specs for its contract. Its daily cron reminder writes `AppNotification` rows surfaced by the header notification bell; web push uses `PushSubscription` + VAPID keys.
 
 ### Currently disabled surfaces
 Ordres de mission and templates: backend contracts (`/ordres-mission/*`, `/templates/*`) remain implemented and documented in `blueprint.md`, but the web UI/routes for both are intentionally disabled (`/ordres-mission` web routes 404) pending scope reactivation — don't "fix" this by re-enabling the routes without checking `docs/product/ORIGINAL_SCOPE_RECOVERY.md` / `MVP_SCOPE.md` first.

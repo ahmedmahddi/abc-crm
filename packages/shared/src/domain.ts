@@ -7,6 +7,14 @@ export type UserStatus = (typeof USER_STATUSES)[number];
 export const CLIENT_STATUSES = ["ACTIVE", "ARCHIVED"] as const;
 export type ClientStatus = (typeof CLIENT_STATUSES)[number];
 
+export const PROSPECT_STATUSES = ["ACTIVE", "CONVERTED", "ARCHIVED"] as const;
+export type ProspectStatus = (typeof PROSPECT_STATUSES)[number];
+export const PROSPECT_STATUS_LABELS: Record<ProspectStatus, string> = {
+  ACTIVE: "Actif",
+  CONVERTED: "Converti en client",
+  ARCHIVED: "Archive",
+};
+
 export const CONSULTANT_STATUSES = ["ACTIVE", "INACTIVE", "ARCHIVED"] as const;
 export type ConsultantStatus = (typeof CONSULTANT_STATUSES)[number];
 

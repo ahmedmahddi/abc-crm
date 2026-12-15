@@ -7,6 +7,7 @@ import { CalendarClock, CalendarPlus, FileUp, MapPin, RefreshCw, Search, Wifi, W
 import { PageHeader, PagePanel, PageStack } from "@/components/layout/page-section";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { missionPartyLabel } from "@/components/prospects/prospect-types";
 import { apiFetch } from "@/lib/api";
 
 type Mission = {
@@ -16,7 +17,8 @@ type Mission = {
   endDateTime: string;
   location: string | null;
   missionMode: "ONLINE" | "PRESENTIELLE";
-  client: { companyName: string };
+  client: { companyName: string } | null;
+  prospect: { companyName: string | null } | null;
   consultants: { fullName: string }[];
 };
 type ListResponse<T> = { data: T[] };
@@ -106,7 +108,7 @@ function MissionRow({ mission }: Readonly<{ mission: Mission }>) {
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold">{mission.title}</p>
-            <p className="mt-1 truncate text-xs text-muted-foreground">{mission.client.companyName} - {mission.consultants.map((consultant) => consultant.fullName).join(", ")}</p>
+            <p className="mt-1 truncate text-xs text-muted-foreground">{missionPartyLabel(mission)} - {mission.consultants.map((consultant) => consultant.fullName).join(", ")}</p>
           </div>
           <p className="shrink-0 rounded bg-brand-50 px-2 py-1 text-xs font-semibold text-brand-700">{timeFormat.format(new Date(mission.startDateTime))}</p>
         </div>

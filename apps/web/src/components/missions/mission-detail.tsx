@@ -20,6 +20,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { missionPartyLabel } from "@/components/prospects/prospect-types";
 import { apiFetch } from "@/lib/api";
 import { enqueueOfflineMutation, isQueuedOfflineResult, shouldQueueOffline } from "@/lib/offline/outbox";
 import type { QueuedOfflineResult } from "@/lib/offline/outbox";
@@ -42,7 +43,8 @@ type MissionDetailResponse = {
     cancellationReason: string | null;
     cancelledAt: string | null;
     version: number;
-    client: { id: string; companyName: string };
+    client: { id: string; companyName: string } | null;
+    prospect: { id: string; companyName: string | null } | null;
     consultants: {
       id: string;
       fullName: string;
@@ -117,7 +119,7 @@ export function MissionDetail({ missionId }: Readonly<{ missionId: string }>) {
             <Badge>{mission.status}</Badge>
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
-            {mission.client.companyName} - {missionTypeLabel}
+            {missionPartyLabel(mission)} - {missionTypeLabel}
           </p>
         </div>
         <RoleGate allowedRoles={["ADMIN", "RESPONSABLE"]}>

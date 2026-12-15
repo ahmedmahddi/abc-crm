@@ -4,7 +4,8 @@ import { PageHeader, PageStack } from "@/components/layout/page-section";
 import { MissionCreateForm } from "@/components/missions/mission-create-form";
 import { ProtectedRoute } from "@/components/auth/role-gate";
 
-export default function NewMissionPage() {
+export default async function NewMissionPage({ searchParams }: Readonly<{ searchParams: Promise<{ prospectId?: string }> }>) {
+  const { prospectId } = await searchParams;
   return (
     <AppShell>
       <PageStack className="max-w-5xl">
@@ -15,7 +16,7 @@ export default function NewMissionPage() {
           description="Preparez l'intervention terrain et affectez les consultants responsables."
         />
         <ProtectedRoute allowedRoles={["ADMIN", "RESPONSABLE"]}>
-          <MissionCreateForm />
+          <MissionCreateForm initialProspectId={prospectId} />
         </ProtectedRoute>
       </PageStack>
     </AppShell>
